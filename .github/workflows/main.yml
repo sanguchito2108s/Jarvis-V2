@@ -1,0 +1,39 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q Jarvis-Android.zip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.2
+      - run: yes | sdkmanager --licenses > /dev/null || true
+      - name: Compilar y probar
+        working-directory: Jarvis
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleDebug --no-daemon --console=plain 2>&1 | tee ../build.log
+      - name: Resumen si falla
+        if: failure()
+        run: |
+          echo "## ❌ Falló la compilación" >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          grep -E "^e: |error:|FAILED|What went wrong|Execution failed" -A2 build.log | head -60 >> "$GITHUB_STEP_SUMMARY" || true
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+      - name: Resumen si anda
+        if: success()
+        run: |
+          echo "## ✅ Compiló y pasó los tests" >> "$GITHUB_STEP_SUMMARY"
+          echo "Versión: 2.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Jarvis-APK
+          path: Jarvis/app/build/outputs/apk/debug/app-debug.apk
